@@ -1,0 +1,234 @@
+<!DOCTYPE html>
+<html>
+<head>
+  <base target="_top">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+
+  <!-- Google Font -->
+  <link href="https://fonts.googleapis.com/css2?family=Poppins:wght@400;500&display=swap" rel="stylesheet">
+
+  <style>
+    * { box-sizing: border-box; }
+
+    body {
+      font-family: Poppins, Arial, sans-serif;
+      background: #f6f8fc;
+      padding: 24px;
+    }
+
+    .card {
+      background: #fff;
+      padding: 32px;
+      max-width: 760px;
+      margin: auto;
+      border-radius: 18px;
+      box-shadow: 0 10px 30px rgba(0,0,0,0.06);
+    }
+
+    .title {
+      text-align: center;
+      font-size: 24px;
+      font-weight: 600;
+      margin: 0;
+    }
+
+    .subtitle {
+      text-align: center;
+      margin: 6px 0 26px;
+      color: #6b7280;
+      font-size: 14px;
+    }
+
+    .field {
+      margin-bottom: 18px;
+    }
+
+    label {
+      font-size: 13px;
+      font-weight: 500;
+      margin-bottom: 6px;
+      display: block;
+    }
+
+    label span {
+      color: #dc2626;
+    }
+
+    input, select, textarea {
+      width: 100%;
+      padding: 12px;
+      border-radius: 10px;
+      border: 1px solid #dcdcdc;
+      font-family: inherit;
+      font-size: 14px;
+    }
+
+    textarea {
+      min-height: 120px;
+      resize: vertical;
+    }
+
+    .two-col {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 18px;
+      margin-bottom: 18px;
+    }
+
+    .btn {
+      display: block;
+      margin: 26px auto 0;
+      background: #2563eb;
+      color: #fff;
+      border: none;
+      padding: 12px 40px;
+      border-radius: 12px;
+      font-size: 14px;
+      cursor: pointer;
+    }
+
+    .btn:disabled {
+      background: #9ca3af;
+      cursor: not-allowed;
+    }
+
+    .success {
+      margin-top: 16px;
+      text-align: center;
+      color: #15803d;
+      font-weight: 500;
+      display: none;
+    }
+
+    @media (max-width: 768px) {
+      .two-col {
+        grid-template-columns: 1fr;
+      }
+    }
+  </style>
+</head>
+
+<body>
+
+<div class="card">
+  <h2 class="title">EA Tracker – Task Submission</h2>
+  <div class="subtitle">Submit and track internal tasks</div>
+
+  <form id="taskForm">
+
+    <!-- ✅ Task Category (Searchable Dropdown) -->
+    <div class="field">
+      <label>Task Category <span>*</span></label>
+      <input
+        type="text"
+        name="taskCategory"
+        list="categoryList"
+        placeholder="Start typing category..."
+        required
+      >
+      <datalist id="categoryList"></datalist>
+    </div>
+
+    <!-- Priority -->
+    <div class="field">
+      <label>Priority <span>*</span></label>
+      <select name="priority" required>
+        <option value="">Select</option>
+        <option>High</option>
+        <option>Medium</option>
+        <option>Low</option>
+      </select>
+    </div>
+
+    <!-- Description -->
+    <div class="field">
+      <label>Task Description <span>*</span></label>
+      <textarea name="taskDescription" placeholder="Enter task details..." required></textarea>
+    </div>
+
+    <!-- Department + Due Date -->
+    <div class="two-col">
+      <div>
+        <label>Department / Concerned Person</label>
+        <input name="department" placeholder="Department name">
+      </div>
+      <div>
+        <label>Due Date</label>
+        <input type="date" name="dueDate">
+      </div>
+    </div>
+<!-- Attachment (optional) -->
+<div class="field">
+  <label>Attachment (optional)</label>
+  <input type="file" id="attachmentInput" style="padding:8px; border:1px solid #dcdcdc; border-radius:10px; background:#fff;">
+</div>
+    <button type="submit" class="btn" id="submitBtn">Save Task</button>
+    <div class="success" id="successMsg">✔ Task saved successfully</div>
+
+  </form>
+</div>
+<script>
+  const form = document.getElementById("taskForm");
+  const btn = document.getElementById("submitBtn");
+  const successMsg = document.getElementById("successMsg");
+
+  // ✅ Fetch Task Categories (Dropdown)
+  google.script.run.withSuccessHandler(categories => {
+    const list = document.getElementById("categoryList");
+    list.innerHTML = "";
+    categories.forEach(cat => {
+      const option = document.createElement("option");
+      option.value = cat;
+      list.appendChild(option);
+    });
+  }).getTaskCategories();
+
+  // ✅ Collect form data into a plain object (works with google.script.run)
+  function getFormData() {
+    return {
+      taskCategory: form.taskCategory.value,
+      priority: form.priority.value,
+      taskDescription: form.taskDescription.value,
+      department: form.department.value,
+      dueDate: form.dueDate.value
+    };
+  }
+
+  // ✅ Submit Form (with optional attachment)
+  form.addEventListener("submit", e => {
+    e.preventDefault();
+    btn.disabled = true;
+    btn.innerText = "Saving...";
+
+    const formData = getFormData();
+    const fileInput = document.getElementById("attachmentInput");
+    const file = fileInput && fileInput.files[0];
+
+    function doSave(base64, fileName, mimeType) {
+      google.script.run
+        .withSuccessHandler(() => {
+          successMsg.style.display = "block";
+          form.reset();
+          btn.disabled = false;
+          btn.innerText = "Save Task";
+        })
+        .withFailureHandler(err => {
+          alert("❌ Error while saving task: " + err.message);
+          btn.disabled = false;
+          btn.innerText = "Save Task";
+        })
+        .saveTaskWithAttachment(formData, base64, fileName, mimeType);
+    }
+
+    if (file) {
+      const reader = new FileReader();
+      reader.onload = ev => doSave(ev.target.result.split(',')[1], file.name, file.type);
+      reader.readAsDataURL(file);
+    } else {
+      doSave("", "", "");
+    }
+  });
+</script>
+
+</body>
+</html>
